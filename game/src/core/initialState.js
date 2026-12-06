@@ -4,6 +4,7 @@ import { normalisePuzzle } from '../logic/puzzle.js';
 import { START_LEVEL } from './permissions.js';
 import { createPower } from './power.js';
 import { createBlame } from './blame.js';
+import { createTips } from './tips.js';
 
 export const STATE_VERSION = 4;
 export const SHIFT_LENGTH = 8 * 60;
@@ -85,6 +86,8 @@ export const createInitialState = ({ files = [], puzzles = [], night = {}, story
     stats: createStats(),
     // BLAME.EXE, the 06:00 audit (data/blame.json). The intern's projection never sees the config.
     blame: createBlame(blame),
+    // One-off "power first" hints already shown (core/tips.js). Carried across shifts.
+    tips: createTips(),
     shiftEnd: null,
   };
 };

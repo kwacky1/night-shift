@@ -26,6 +26,7 @@ export const ActionTypes = Object.freeze({
   DRIVE_REPORT: 'DRIVE_REPORT',
   WAIT_FOR_AUDIT: 'WAIT_FOR_AUDIT',
   NEW_SHIFT: 'NEW_SHIFT',
+  TIP: 'TIP',
 });
 
 export const ACTION_TYPE_LIST = Object.freeze(Object.values(ActionTypes));
@@ -70,4 +71,7 @@ export const actions = Object.freeze({
   }),
   // Only valid on the end-of-shift screen. freshState is createInitialState(data).
   newShift: (freshState) => ({ type: T.NEW_SHIFT, state: freshState }),
+  // A one-off onboarding tip (core/tips.js). relay: a real intern is on the line, so it gets a
+  // SYSTEM line to pass on instead of the scripted intern saying it.
+  showTip: (id, { relay = false } = {}) => ({ type: T.TIP, id, relay }),
 });

@@ -10,6 +10,7 @@ import { chargePower, drainForMinutes, drainRate, isBitrotPowered } from './powe
 import { endShift } from './shift.js';
 import { auditDue, checkSubmission, decideBlame, suspectName } from './blame.js';
 import { advanceStory, STORY_TRIGGERS } from './story.js';
+import { createTips, markTip, POWER_FIRST_LINE, POWER_FIRST_RELAY, tipDue } from './tips.js';
 
 const LOG_LIMIT = 100;
 const MESSAGE_LIMIT = 200;
@@ -303,7 +304,15 @@ const baseReducer = (state, action) => {
     case T.NEW_SHIFT: {
       const next = action.state;
       if (state.phase !== 'over' || !next || typeof next !== 'object' || !next.files || !next.puzzles) return state;
-      return { ...next, phase: 'clockin', shiftNumber: (state.shiftNumber ?? 1) + 1 };
+      // Tips already shown stay shown: they are once per save, not once per shift.
+      return { ...next, phase: 'clockin', shiftNumber: (state.shiftNumber ?? 1) + 1, tips: state.tips ?? next.tips ?? createTips() };
+    }
+
+    case T.TIP: {
+      if (!tipDue(state, action.id)) return state;
+      const s = markTip(state, action.id);
+      if (action.id !== 'power-first') return s;
+      return action.relay ? post(s, 'system', POWER_FIRST_RELAY, { ping: true }) : post(s, 'intern', POWER_FIRST_LINE, { scripted: true });
     }
 
     case T.BOOT_COMPLETE:

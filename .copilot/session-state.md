@@ -1,13 +1,22 @@
 # Session state - NIGHT_SHIFT.EXE
 
-_Last updated: week 4, scoped npm package name_
+_Last updated: post-jam, power-first onboarding hint (draft PR)_
 
 ## Status
+- Branch `kwacky1-power-first-hint` (post-jam, **draft PR: do not merge until Game Off rating ends**, 1 Jan 2027 13:37 PST; merging auto-uploads to itch). A player stalled on the first hill and lost the mainframe. Three one-off hints, once per save (see "Power first tips" below). `npm test` 277, `npm run smoke` 87.
 - Weeks 1 to 3 are merged to `main`, and so are week 4 PRs #1 to #5 (itch CI upload via butler works; page is goosey-games.itch.io/night-shift, draft).
 - Branch `kwacky1-intern-line-fallback-on-itch`: INTERN.EXE handles the itch iframe (see below). PR open against `main`.
 - Tests: `npm test` runs 264 game + MCP tests. `npm run smoke` passes 81 E2E checks in headless Chrome (both finales, a driver mismatch and the itch frame included).
 - Branch `kwacky1-scoped-npm-package-name`: npm refused `night-shift-mcp` (too close to `nightshift-mcp`), so the package is now **`@kwacky1/night-shift-mcp`** with `publishConfig.access: public`. The bin and MCP server name stay `night-shift-mcp`; `npx -y @kwacky1/night-shift-mcp` runs it. Docs, the DIAL FAILED hint and the itch page copy use the scoped name. `verify-pack` checks the tarball is `kwacky1-night-shift-mcp-<ver>.tgz`, installs to `node_modules/@kwacky1/night-shift-mcp` and that the bin is linked. PR open against `main`. Not published.
 - Milestones 2 and 3 (audio, polish) are still proposed below. Ask Simon before starting each one.
+
+## Power first tips (post-jam)
+- **`core/tips.js`** (pure, `game/tests/tips.test.js`): `TIP_IDS` power-first / power-low / hill-start, `tipDue`, `dueTips`, `sanitiseTips`, `hillStartHint`, and all the copy. State `tips: { seen: [] }` (no version bump; `migrateSave` sanitises it), carried across `NEW_SHIFT`, so nothing repeats on later shifts. Shut Down (wipe save) resets it.
+- **`TIP` action** (`actions.showTip(id, { relay })`): refused unless due; marks seen. power-first is shift 1 only, 22:05 to 22:29 (an old save loaded later skips it). Scripted: intern chat line (`scripted: true`, not counted as a scripted reply). AI on the line (`relay: true`): SYSTEM "Facilities to #0118..." line with `ping: true`, which wakes read_messages. Not in the bridge allowlist.
+- **main.js**: subscribe -> `fireTips` (setTimeout) for power-first and power-low; `ctx.tips.tryTip(id)`.
+- **Toast** (`ui/toast.js`, CSS next to the Gear Grind block in os.css): "POWER FIRST: open GEARGR~1.EXE" above the tray the first time power is under `thresholds.flicker` (50). Click opens/focuses Gear Grind; hides on x, when Gear Grind is focused or power is back over 50. UI-only visibility.
+- **Gear Grind**: a sim `stall` event with `sim.grade >= HILL_GRADE` (0.05) fires hill-start and shows a non-blocking `.gg-hill` banner (player's bindings + `launchRpm`); it goes on x or once moving in gear above 5 km/h.
+- Kept apart from the Audio milestone's power-warning paths: taskbar power status, `renderPower`, `fallbackNag` and engine audio are untouched.
 
 ## Intern line on itch.io
 - **Why**: Chrome/Edge Local Network Access blocks a public page from `ws://localhost` until allowed, and in a cross-origin iframe the parent must delegate `local-network-access`. itch's iframe doesn't, so the dial fails silently with no prompt. As a top-level tab, html-classic.itch.zone gets Edge's "access other apps and services on this device" prompt and connects after Allow.

@@ -26,6 +26,8 @@ import { dialFailure, isFramed, localNetworkPermission, ownTabUrl } from './brid
 import { fallbackAsk, fallbackNag, fallbackReply } from './intern/fallback.js';
 import { opLabel } from './logic/puzzle.js';
 import { tickMs, unreadForPlayer } from './core/selectors.js';
+import { dueTips, tipDue, tipSeen } from './core/tips.js';
+import { initToast } from './ui/toast.js';
 
 const SAVE_KEY = 'night-shift:save';
 const INTERN_URL_KEY = 'night-shift:intern-url';
@@ -89,10 +91,12 @@ const boot = async () => {
     renderTaskbar(dom.taskbar, state, prev);
     renderAlert(dom.alert, state, prev, ctx);
     renderPower(state, prev);
+    toast?.render(state);
   };
 
   // Low power is felt: the desktop dims and flickers (styles keyed on body[data-power]), and a
   // story surge flashes the screen.
+  let toast = null;
   let surgeTimer = null;
   const renderPower = (state, prev) => {
     const status = state.phase === 'desktop' ? powerStatus(state) : 'ok';
@@ -149,6 +153,14 @@ const boot = async () => {
       location.reload();
     },
     newShift: () => store.dispatch(actions.newShift(createInitialState(data))),
+    // One-off onboarding tips. tryTip fires one if it's due and says whether it did.
+    tips: {
+      tryTip: (id) => {
+        if (!tipDue(store.getState(), id)) return false;
+        store.dispatch(actions.showTip(id, { relay: aiOnLine() }));
+        return tipSeen(store.getState(), id);
+      },
+    },
     // Endings found across every shift. Kept apart from the save, so a new game keeps them.
     endings: () => ({ found: loadEndings(), all: blame.endings.map(({ id, title }) => ({ id, title })) }),
     blame: {
@@ -215,6 +227,7 @@ const boot = async () => {
   initDesktop(dom.icons, dom.marquee, ctx);
   initWindows(dom.windows, ctx);
   initTaskbar(dom.taskbar, dom.startMenu, ctx);
+  toast = initToast(dom.desktop, ctx);
 
   let saveEnabled = true;
   let saveTimer = null;
@@ -230,6 +243,7 @@ const boot = async () => {
     scriptedBlameCheck();
     if (action.type === ActionTypes.CHAT_SEND && !action.actor && action.from !== 'intern') scriptedIntern(action.text);
     if (action.type !== ActionTypes.HYDRATE) scriptedNag(state, prev);
+    if (dueTips(state).length) setTimeout(fireTips, 0);
     const chatOpen = state.windows.some((w) => w.kind === 'intern' && !w.minimised);
     if (chatOpen && unreadForPlayer(state) > 0) setTimeout(() => store.dispatch(actions.chatRead()), 0);
     if (action.type === ActionTypes.NEW_SHIFT) localStorage.removeItem(SAVE_KEY);
@@ -285,6 +299,14 @@ const boot = async () => {
       const pick = scriptedBlame(s);
       if (pick) store.dispatch({ ...actions.blameSubmit(pick.suspect, pick.evidence, pick.statement), actor: 'intern', scripted: true });
     }, SCRIPTED_BLAME_MS);
+  };
+
+  // One-off onboarding tips the game fires itself (power-first, power-low). Gear Grind fires hill-start.
+  const fireTips = () => {
+    for (const id of dueTips(store.getState())) {
+      if (ctx.tips.tryTip(id) && id === 'power-low') toast.show();
+    }
+    toast.render(store.getState());
   };
 
   // Unprompted: the scripted intern nags about mainframe power (a real intern does its own nagging).
