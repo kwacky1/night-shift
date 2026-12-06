@@ -53,9 +53,24 @@ The dev server sends `Cache-Control: no-store` on every response, so after editi
 | Space | Gear Grind: clutch (hold) |
 | Right Shift / Left Shift | Gear Grind: shift up / shift down (only with the clutch in) |
 
-Gear Grind keys only work while GEARGR~1.EXE is the focused window. Clicking anywhere on it (title bar, road, buttons) gives it the keyboard, even if you were just typing to the intern, so Space never ends up in the chat box. Click **Keys...** in its window to rebind them (press clutch, down, up in turn; Esc cancels; clashing keys fall back to the defaults). The bindings are saved per browser. The on-screen Clutch / Down / Up buttons work with a mouse or touch too. Engine sound is **off** by default: click **Sound** to toggle it.
+Gear Grind keys only work while GEARGR~1.EXE is the focused window. Clicking anywhere on it (title bar, road, buttons) gives it the keyboard, even if you were just typing to the intern, so Space never ends up in the chat box. Click **Keys...** in its window to rebind them (press clutch, down, up in turn; Esc cancels; clashing keys fall back to the defaults). The bindings are saved per browser. The on-screen Clutch / Down / Up buttons work with a mouse or touch too. The engine note is on by default: click **Engine** in its window (or untick **Engine** in the tray's volume box) to turn it off.
 
 Progress is saved to `localStorage`. **Start > Shut Down** wipes the save.
+
+### Sound
+
+Sound is **on** by default and starts with your first click or key press (browsers won't play audio before one). Click the speaker in the tray for the master volume, **Mute** and the Gear Grind **Engine** note. Those settings are saved per browser, separately from your save, so a new shift or **Shut Down** keeps them.
+
+Everything you hear is synthesised in code with Web Audio (`game/src/audio/`): oscillators, filtered noise and envelopes. There are no audio files and no AI audio models. The sounds are:
+
+- clicks, window chimes and the error ding
+- a tick for each Bit Rot op (the intern's are a touch lower), the NO CHANGE thunk, the recovered chime and the override key
+- INTERN.EXE blips, #0117's glitch, and the dial tone, connect and busy signal on the line
+- low-power beeps at 50/30/15%, the brownout buzz, the generator's stall cough and the blackout
+- Head Office's 05:00 sting, the 06:00 audit, and a short cue for each ending
+- a mainframe hum that sags with the power, plus a faint CRT whine
+
+Sounds are short, voices are capped at six, and a compressor stops them stacking up. If the browser has no Web Audio, the game runs silently.
 
 ## The shift
 
@@ -258,8 +273,11 @@ game/
     logic/            pure 16-bit ops, the puzzle engine (BFS solver, validation), hex in words,
                       gearbox.js (the Gear Grind sim: step(sim, input, dt))
     intern/           the scripted fallback intern
+    audio/            cues.js (pure: which state change makes which sound; the hum vs power),
+                      synth.js (every sound as code), engine.js (one AudioContext, buses, voice cap),
+                      settings.js (mute/volume/engine in localStorage)
     ui/               DOM rendering: boot, desktop, windows, explorer, viewer, bitrot, intern,
-                      geargrind (canvas + Web Audio), taskbar, shiftend, blame
+                      geargrind (canvas + engine note), taskbar, volume (tray speaker), shiftend, blame
     bridge/api.js     window.NIGHT_SHIFT + the ws:// intern bridge (allowlist, reconnect, dial cap)
     bridge/line.js    framed detection, DIAL FAILED / LINE BLOCKED wording, OPEN IN ITS OWN TAB url
     main.js           wires store to UI; timers and saving live here, not in the reducer
@@ -380,7 +398,8 @@ The first time, create the itch.io project (Kind: HTML) before the upload, then 
 1. **Week 1:** OS shell + first Bit Rot puzzle *(done: playable slice in `game/`)*
 2. **Week 2:** MCP bridge, two-way play working *(done: `night-shift-mcp`, INTERN.EXE, clearance, BADGE.DB)*
 3. **Week 3:** Gear Grind power mechanic + story arc *(done: GEARGR~1.EXE, mainframe power and brownouts, the night's story, SUPERVISOR clearance, end-of-shift screen)*
-4. **Week 4:** blame-game finale and intern balance *(milestone 1: BLAME.EXE, two pairs of hands, NO CHANGE, the version handshake)*; shipping *(milestone 4: the itch.io build and CI upload, `@kwacky1/night-shift-mcp` on npm, page copy, screenshots and the AI disclosure)*; audio and polish still to come (milestones 2 and 3)
+4. **Week 4:** blame-game finale and intern balance *(milestone 1: BLAME.EXE, two pairs of hands, NO CHANGE, the version handshake)*; shipping *(milestone 4: the itch.io build and CI upload, `@kwacky1/night-shift-mcp` on npm, page copy, screenshots and the AI disclosure)*; polish still to come (milestone 3)
+5. **Post-jam:** audio *(milestone 2: synthesised SFX, the mainframe hum and the tray volume control. Held back until Game Off rating closes on 1 January 2027 at 13:37 PST, because the jam asks for no feature updates while voting is open)*
 
 Deadline: 1 December 2026, 13:37 PST.
 

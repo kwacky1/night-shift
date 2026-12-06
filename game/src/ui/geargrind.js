@@ -29,37 +29,44 @@ const loadKeys = () => {
 };
 
 // Engine audio: one sawtooth oscillator pitched by rpm (two firing pulses per rev) through a low-pass.
-const createEngineAudio = () => {
-  const Ctx = window.AudioContext ?? window.webkitAudioContext;
-  if (!Ctx) return null;
-  const ac = new Ctx();
+// It plugs into the shared audio engine (audio/engine.js), so the master volume and mute apply.
+const createEngineAudio = (audio) => {
+  const ac = audio?.context();
+  const bus = audio?.engineBus();
+  if (!ac || !bus) return null;
   const osc = ac.createOscillator();
   osc.type = 'sawtooth';
   const filter = ac.createBiquadFilter();
   filter.type = 'lowpass';
   const gain = ac.createGain();
   gain.gain.value = 0;
-  osc.connect(filter).connect(gain).connect(ac.destination);
+  osc.connect(filter).connect(gain).connect(bus);
   osc.start();
   return {
     update(rpm, running) {
       const t = ac.currentTime;
       osc.frequency.setTargetAtTime(Math.max(20, (rpm / 60) * 2), t, 0.03);
       filter.frequency.setTargetAtTime(300 + rpm / 5, t, 0.05);
-      gain.gain.setTargetAtTime(running ? 0.05 : 0, t, 0.06);
+      gain.gain.setTargetAtTime(running ? 0.035 : 0, t, 0.06);
     },
     grind() {
       const t = ac.currentTime;
       osc.detune.cancelScheduledValues(t);
       osc.detune.setValueAtTime(900, t);
       osc.detune.setTargetAtTime(0, t + 0.08, 0.04);
-      gain.gain.setValueAtTime(0.1, t);
+      gain.gain.setValueAtTime(0.07, t);
     },
     close() {
-      ac.close().catch(() => {});
+      const t = ac.currentTime;
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0, t, 0.02);
+      osc.stop(t + 0.1);
+      osc.onended = () => gain.disconnect();
     },
   };
 };
+
+const engineLabel = (on) => `Engine: ${on ? 'ON' : 'OFF'}`;
 
 const controllers = new Map();
 
@@ -80,7 +87,7 @@ export const geargrindView = {
           <button type="button" data-ctl="clutch">Clutch <kbd data-key="clutch"></kbd></button>
           <button type="button" data-ctl="up">&#9650; Up <kbd data-key="up"></kbd></button>
           <span class="spacer"></span>
-          <button type="button" data-ctl="audio" aria-pressed="false">Sound: OFF</button>
+          <button type="button" data-ctl="audio" aria-pressed="${!!ctx.audio?.settings.engine}" title="Generator engine note (the tray speaker is the master volume)">${engineLabel(ctx.audio?.settings.engine)}</button>
           <button type="button" data-ctl="keys">Keys...</button>
           <button type="button" data-ctl="help" title="How to drive">?</button>
         </div>
@@ -219,6 +226,7 @@ export const geargrindView = {
     window.addEventListener('blur', onBlur);
 
     const clutchBtn = body.querySelector('[data-ctl="clutch"]');
+    const engineBtn = body.querySelector('[data-ctl="audio"]');
     clutchBtn.addEventListener('pointerdown', (e) => {
       if (c.parked) return;
       c.clutchMouse = true;
@@ -229,12 +237,10 @@ export const geargrindView = {
       const ctl = e.target.closest('button')?.dataset.ctl;
       if (ctl === 'up' || ctl === 'down') !c.parked && (c.pending[ctl] = true);
       else if (ctl === 'audio') {
-        if (c.audio) {
-          c.audio.close();
-          c.audio = null;
-        } else c.audio = createEngineAudio();
-        e.target.closest('button').textContent = `Sound: ${c.audio ? 'ON' : 'OFF'}`;
-        e.target.closest('button').setAttribute('aria-pressed', String(!!c.audio));
+        const on = !ctx.audio?.settings.engine;
+        ctx.setAudio?.({ engine: on });
+        e.target.closest('button').textContent = engineLabel(on);
+        e.target.closest('button').setAttribute('aria-pressed', String(on));
       } else if (ctl === 'keys') {
         c.rebinding = Object.assign(['clutch', 'down', 'up'], { keys: { ...c.keys } });
         showKeys();
@@ -265,6 +271,8 @@ export const geargrindView = {
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', onBlur);
       c.audio?.close();
+      c.audio = null;
+      ctx.audio?.setEngineRunning(false);
       controllers.delete(win.id);
       c.sim = { ...c.sim, running: false, stalled: false, gear: 0, rpm: 0 };
       c.paused = true;
@@ -318,7 +326,21 @@ export const geargrindView = {
         if (statusEl.dataset.charging !== kind) statusEl.dataset.charging = kind;
       }
       draw(g, cfg, c, now);
-      c.audio?.update(c.sim.rpm, c.sim.running && !c.paused);
+      // The engine note follows its own toggle (on by default) and starts once audio is unlocked.
+      const engineSetting = Boolean(ctx.audio?.settings.engine);
+      if (engineBtn.getAttribute('aria-pressed') !== String(engineSetting)) {
+        engineBtn.textContent = engineLabel(engineSetting);
+        engineBtn.setAttribute('aria-pressed', String(engineSetting));
+      }
+      const wantEngine = Boolean(ctx.audio?.unlocked && engineSetting);
+      if (wantEngine && !c.audio) c.audio = createEngineAudio(ctx.audio);
+      else if (!wantEngine && c.audio) {
+        c.audio.close();
+        c.audio = null;
+      }
+      const engineOn = c.sim.running && !c.paused;
+      c.audio?.update(c.sim.rpm, engineOn);
+      ctx.audio?.setEngineRunning(Boolean(c.audio) && engineOn);
       c.raf = requestAnimationFrame(frame);
     };
     c.raf = requestAnimationFrame(frame);

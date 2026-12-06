@@ -26,6 +26,10 @@ import { dialFailure, isFramed, localNetworkPermission, ownTabUrl } from './brid
 import { fallbackAsk, fallbackNag, fallbackReply } from './intern/fallback.js';
 import { opLabel } from './logic/puzzle.js';
 import { tickMs, unreadForPlayer } from './core/selectors.js';
+import { createAudio } from './audio/engine.js';
+import { loadAudioSettings, saveAudioSettings } from './audio/settings.js';
+import { ambientFor, cuesFor, lineCue } from './audio/cues.js';
+import { initVolume } from './ui/volume.js';
 
 const SAVE_KEY = 'night-shift:save';
 const INTERN_URL_KEY = 'night-shift:intern-url';
@@ -34,6 +38,21 @@ const SAVE_THROTTLE_MS = 500;
 // The scripted intern files its audit statement this long after the sysadmin when nobody's on the
 // line, or this long after 06:00 if an AI intern is on the line but hasn't filed.
 const SCRIPTED_BLAME_MS = 2000;
+
+// localStorage can throw (private mode, blocked storage); audio settings just won't persist then.
+const storage = (() => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+})();
+
+// Sound is on by default, but browsers only start audio after a user gesture, so the context is
+// created on the first click or key press (itch's click-to-play counts).
+const CLICK_SOUND_TARGETS = 'button, .icon, #start-menu li[data-open]';
+// Bit Rot op buttons make their own op tick (or NO CHANGE), so they don't click as well.
+const NO_CLICK_TARGETS = 'button:disabled, button[data-cmd="op"]';
 
 const loadJson = async (path) => {
   const res = await fetch(new URL(path, import.meta.url));
@@ -74,7 +93,20 @@ const boot = async () => {
     taskbar: $('#taskbar'),
     startMenu: $('#start-menu'),
     alert: $('#alert'),
+    volume: $('#volume'),
   };
+
+  const audio = createAudio({ settings: loadAudioSettings(storage) });
+  const ambientNow = (state) => (document.hidden ? { level: 0, pitch: 50, wobble: 0 } : ambientFor(state));
+  const unlockAudio = () => audio.unlock();
+  window.addEventListener('pointerdown', unlockAudio, true);
+  window.addEventListener('keydown', unlockAudio, true);
+  window.addEventListener('pointerdown', (e) => {
+    if (e.button === 0 && e.target.closest?.(CLICK_SOUND_TARGETS) && !e.target.closest(NO_CLICK_TARGETS)) audio.play('click');
+  }, true);
+  document.addEventListener('visibilitychange', () => audio.setAmbient(ambientNow(store.getState())));
+  // For the smoke test and curious players: window.__nightShiftAudio.log is the last cues played.
+  window.__nightShiftAudio = audio;
 
   const render = (state, prev) => {
     dom.boot.hidden = state.phase !== 'boot';
@@ -113,7 +145,11 @@ const boot = async () => {
     }
   };
   const framed = isFramed(window);
+  // Quiet background redials don't make the dial tone or the busy signal.
+  let dialQuiet = false;
   const setInternStatus = (status, detail = null) => {
+    const cue = lineCue(ui.internStatus, status);
+    if (cue && !(dialQuiet && (cue === 'dialTone' || cue === 'lineBlocked'))) audio.play(cue);
     const driver = status === 'outdated' ? detail : null;
     const warning = status === 'online' ? (detail?.warning ?? (ui.internStatus === 'online' ? ui.internWarning : null)) : null;
     const failure = status === 'failed' ? dialFailure({ framed, attempts: detail?.attempts }) : null;
@@ -142,6 +178,11 @@ const boot = async () => {
     dispatch: store.dispatch,
     getState: store.getState,
     gearbox,
+    audio,
+    setAudio: (patch) => {
+      saveAudioSettings(storage, audio.update(patch));
+      volume?.render();
+    },
     rerender: () => render(store.getState(), null),
     reset: () => {
       localStorage.removeItem(SAVE_KEY);
@@ -161,6 +202,7 @@ const boot = async () => {
       url: () => bridge?.url ?? savedUrl() ?? DEFAULT_INTERN_URL,
       dial: (url, { quiet = false } = {}) => {
         bridge?.close();
+        dialQuiet = quiet;
         // In itch's iframe the browser blocks the line outright: say so on the first failure.
         bridge = connectIntern(url, store, setInternStatus, { quiet, ...(framed && { maxAttempts: 1 }) });
         if (!bridge) {
@@ -215,6 +257,8 @@ const boot = async () => {
   initDesktop(dom.icons, dom.marquee, ctx);
   initWindows(dom.windows, ctx);
   initTaskbar(dom.taskbar, dom.startMenu, ctx);
+  const volume = initVolume(dom.taskbar.querySelector('.tray'), dom.volume, ctx);
+  audio.setAmbient(ambientNow(store.getState()));
 
   let saveEnabled = true;
   let saveTimer = null;
@@ -227,6 +271,8 @@ const boot = async () => {
   store.subscribe((state, prev, action) => {
     if (state.phase === 'over' && prev.phase !== 'over' && state.shiftEnd?.ending) saveEnding(state.shiftEnd.ending.id);
     render(state, prev);
+    for (const cue of cuesFor(prev, state, action)) audio.play(cue);
+    audio.setAmbient(ambientNow(state));
     scriptedBlameCheck();
     if (action.type === ActionTypes.CHAT_SEND && !action.actor && action.from !== 'intern') scriptedIntern(action.text);
     if (action.type !== ActionTypes.HYDRATE) scriptedNag(state, prev);
