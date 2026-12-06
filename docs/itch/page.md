@@ -37,7 +37,9 @@ Space (hold): Gear Grind: clutch
 Right Shift / Left Shift: Gear Grind: change up / change down (clutch in)
 ```
 
-Gear Grind keys can be rebound with **Keys...** in its window. Mouse and touch work for the clutch and gear buttons too. Engine sound is off until you turn it on.
+Gear Grind keys can be rebound with **Keys...** in its window. Mouse and touch work for the clutch and gear buttons too.
+
+Sound is on and starts with your first click. The speaker in the taskbar tray has the volume, **Mute** and the Gear Grind **Engine** note.
 
 ### Connect your own AI intern (optional)
 
@@ -68,7 +70,7 @@ Tell your agent something like *"You're the intern in NIGHT_SHIFT.EXE. Clock in 
 
 - Design, direction and playtesting: Simon (goosey-games)
 - Built with GitHub Copilot (see the AI disclosure below)
-- Pure HTML, CSS and JavaScript. No engine, no image or audio files. The engine note is a Web Audio synth.
+- Pure HTML, CSS and JavaScript. No engine, no image or audio files. Every sound (the effects, the mainframe hum and the engine note) is synthesised in code with Web Audio.
 - Source (MIT): https://github.com/kwacky1/night-shift
 
 ### AI disclosure
@@ -103,8 +105,12 @@ This game uses AI as a mechanic (optional, bring your own agent) and AI helped b
 
 **Statement of AI usage** (for itch's optional field; condensed from `docs/ai-disclosure.md`):
 
-> Designed and directed by Simon. Most of the code, tests and docs were written with GitHub Copilot in agent sessions, and Simon playtested and reviewed every change. Puzzle data, story text and dialogue were drafted with AI and edited by Simon. No AI art or audio: the visuals are HTML/CSS/canvas and the engine sound is a code synth. In the game, AI is optional: you can bring your own MCP agent to play the intern through a local server on your machine. It only sees an allowlisted intern view, and a scripted (non-AI) intern fills in if you don't.
+> Designed and directed by Simon. Most of the code, tests and docs were written with GitHub Copilot in agent sessions, and Simon playtested and reviewed every change. Puzzle data, story text and dialogue were drafted with AI and edited by Simon. No AI art or audio models: the visuals are HTML/CSS/canvas and the sound is synthesised in code. In the game, AI is optional: you can bring your own MCP agent to play the intern through a local server on your machine. It only sees an allowlisted intern view, and a scripted (non-AI) intern fills in if you don't.
 - Screenshots: `01-desktop.png` to `05-blame.png`
+
+**Post-jam update note** (paste on the page when the audio build ships, after rating closes on 1 January 2027, 13:37 PST):
+
+> **Update (January 2027): sound.** Players told us the shift was too quiet, so the game now has sound effects and a mainframe hum. It's all synthesised in code (still no audio files and no AI audio models). Sound is on by default; the speaker in the tray has the volume, mute and the generator's engine note. The rated jam build had no sound apart from the engine note, which was off by default.
 
 **Game Off 2026 submission:**
 

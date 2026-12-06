@@ -69,7 +69,11 @@ const run = async () => {
   cleanup.push(() => browser.close());
   const profile = await browser.newContext({ viewport: { width: 1024, height: 768 } });
   const page = await profile.newPage();
-  page.on('pageerror', (err) => console.error('    page error:', err.message));
+  const pageErrors = [];
+  page.on('pageerror', (err) => {
+    pageErrors.push(err.message);
+    console.error('    page error:', err.message);
+  });
   await page.goto(`http://localhost:${HTTP_PORT}/?intern=ws://localhost:${WS_PORT}`);
   await page.waitForFunction(() => window.NIGHT_SHIFT);
   await page.evaluate(() => {
@@ -151,6 +155,23 @@ const run = async () => {
   expect(await page.evaluate(() => window.NIGHT_SHIFT.getState().puzzles.badge.solved), 'BADGE.DB recovered: player shifts and finishes with the key the intern entered');
   await page.waitForSelector('.bitrot .banner.ok');
   ok('game shows SECTOR RECOVERED');
+
+  // Sound: on by default, started by the first click, with a cue for what just happened.
+  const sound = await page.evaluate(() => {
+    const a = window.__nightShiftAudio;
+    return { unlocked: a.unlocked, state: a.context()?.state, settings: a.settings, log: a.log, hum: a.ambient.level, voices: a.voiceCount };
+  });
+  expect(sound.unlocked && sound.state === 'running' && !sound.settings.muted && sound.settings.engine, 'sound is on by default and the first click starts it', JSON.stringify(sound));
+  expect(['windowOpen', 'msgOut', 'sectorRecovered'].every((c) => sound.log.includes(c)) && sound.log.some((c) => c.startsWith('op:')), 'cues play for windows, chat and Bit Rot', sound.log.join(','));
+  expect(sound.hum > 0 && sound.voices <= 6, 'the mainframe hum is running and voices stay capped', JSON.stringify(sound));
+  expect(pageErrors.length === 0, 'no page errors with audio running', pageErrors.join('\n'));
+  await page.click('#taskbar .volume');
+  await page.waitForSelector('#volume:not([hidden])');
+  await page.check('#volume .vol-mute');
+  const muted = await page.evaluate(() => ({ settings: window.__nightShiftAudio.settings, saved: JSON.parse(localStorage.getItem('night-shift:audio')), tray: document.querySelector('#taskbar .volume').dataset.muted, played: window.__nightShiftAudio.play('lineBlocked') }));
+  expect(muted.settings.muted && muted.saved.muted && muted.tray === 'true' && !muted.played, 'the tray speaker mutes everything and saves it', JSON.stringify(muted));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#volume', { state: 'hidden' });
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: `${SHOTS}/smoke-badge.png` });
 
@@ -158,6 +179,11 @@ const run = async () => {
   await page.reload();
   await page.waitForSelector('.tray .intern[data-status="online"]', { timeout: 10000 });
   expect(/OPERATOR/.test(await tool('whoami')), 'after reload the game reconnects with saved state');
+  expect(await page.evaluate(() => window.__nightShiftAudio.settings.muted), 'mute survives a reload');
+  await page.click('#taskbar .volume');
+  await page.uncheck('#volume .vol-mute');
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => !window.__nightShiftAudio.settings.muted && window.__nightShiftAudio.unlocked), 'and unmuting brings the sound back');
   await page.screenshot({ path: `${SHOTS}/smoke-reload.png` });
 
   // A second window of the same game (same profile, no ?intern=) quietly re-dials the saved line
@@ -222,6 +248,7 @@ const run = async () => {
   await page.waitForTimeout(2500);
   const drove = await page.evaluate(() => ({ distance: window.NIGHT_SHIFT.getState().stats.distance ?? 0, gen: window.NIGHT_SHIFT.getState().power.generator }));
   expect(drove.distance > before, 'driving GEARGRIND.EXE moves the generator along', JSON.stringify(drove));
+  expect((await page.textContent('.gg-controls [data-ctl="audio"]')) === 'Engine: ON', 'the engine note is on by default (under the master volume)');
   const ggStatus = await page.textContent('.gg-status');
   expect(/CHARGING|NOT CHARGING/.test(ggStatus) && /drain/.test(ggStatus), 'Gear Grind shows a live charging status', ggStatus);
   const pwr = await tool('whoami');
@@ -402,6 +429,29 @@ const run = async () => {
   await solo.evaluate(() => window.NIGHT_SHIFT.dispatch(window.NIGHT_SHIFT.actions.clockIn()));
   await solo.waitForFunction(() => window.NIGHT_SHIFT.getState().phase === 'desktop');
   ok('and the new shift is playable');
+
+  // A browser with no Web Audio at all: the game still plays, silently.
+  const silent = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();
+  const silentErrors = [];
+  silent.on('pageerror', (err) => silentErrors.push(err.message));
+  await silent.addInitScript(() => {
+    delete window.AudioContext;
+    delete window.webkitAudioContext;
+  });
+  await silent.goto(`http://localhost:${HTTP_PORT}/`);
+  await silent.waitForFunction(() => window.NIGHT_SHIFT);
+  await silent.evaluate(() => {
+    const { dispatch, actions } = window.NIGHT_SHIFT;
+    dispatch(actions.bootComplete());
+    dispatch(actions.clockIn());
+  });
+  await silent.click('#taskbar .volume');
+  await silent.check('#volume .vol-mute');
+  await silent.evaluate(() => window.NIGHT_SHIFT.dispatch(window.NIGHT_SHIFT.actions.openFile('payroll')));
+  await silent.click('.bitrot .ops button[data-op="0"]');
+  const silentState = await silent.evaluate(() => ({ unlocked: window.__nightShiftAudio.unlocked, moves: window.NIGHT_SHIFT.getState().puzzles.payroll.history.length }));
+  expect(!silentState.unlocked && silentState.moves === 1 && silentErrors.length === 0, 'no Web Audio: the game plays on in silence, no errors', JSON.stringify({ ...silentState, silentErrors }));
+  await silent.close();
 
   // A game from another build: the driver refuses it, out loud, on both ends.
   const old = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();

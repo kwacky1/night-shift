@@ -1,13 +1,39 @@
 # Session state - NIGHT_SHIFT.EXE
 
-_Last updated: week 4, scoped npm package name_
+_Last updated: post-jam, audio milestone (draft PR, held until rating ends)_
 
 ## Status
 - Weeks 1 to 3 are merged to `main`, and so are week 4 PRs #1 to #5 (itch CI upload via butler works; page is goosey-games.itch.io/night-shift, draft).
 - Branch `kwacky1-intern-line-fallback-on-itch`: INTERN.EXE handles the itch iframe (see below). PR open against `main`.
 - Tests: `npm test` runs 264 game + MCP tests. `npm run smoke` passes 81 E2E checks in headless Chrome (both finales, a driver mismatch and the itch frame included).
 - Branch `kwacky1-scoped-npm-package-name`: npm refused `night-shift-mcp` (too close to `nightshift-mcp`), so the package is now **`@kwacky1/night-shift-mcp`** with `publishConfig.access: public`. The bin and MCP server name stay `night-shift-mcp`; `npx -y @kwacky1/night-shift-mcp` runs it. Docs, the DIAL FAILED hint and the itch page copy use the scoped name. `verify-pack` checks the tarball is `kwacky1-night-shift-mcp-<ver>.tgz`, installs to `node_modules/@kwacky1/night-shift-mcp` and that the bin is linked. PR open against `main`. Not published.
-- Milestones 2 and 3 (audio, polish) are still proposed below. Ask Simon before starting each one.
+- Game submitted to Game Off 2026. Rating closes **1 Jan 2027 13:37 PST (2 Jan 07:37 AEST)**. The jam FAQ (https://itch.io/jam/game-off-2026/topic/7290154/frequently-asked-questions-faq) says to avoid changing the game during voting except for critical bug fixes, and merging to main auto-uploads to itch, so feature PRs stay **drafts until rating ends**.
+- Branch `kwacky1-audio-milestone`: milestone 2 (audio). The draft PR says DO NOT MERGE until rating ends. See the Audio milestone section below.
+- Tests: `npm test` runs 289 tests. `npm run smoke` runs 90 checks (it passes against `game/` and `SMOKE_GAME_ROOT=dist/html`).
+- Milestone 3 (polish) is still proposed below. Ask Simon before starting it.
+
+## Audio milestone (post-jam)
+- **Why**: players said the game was silent. The only sound was the Gear Grind engine note, and it was off by default.
+- **`game/src/audio/`**
+  - `cues.js` (pure, tested): `cuesFor(prev, next, action)` maps state changes to cue ids. HYDRATE, NEW_SHIFT and the boot/clock-in screens make no sound. `lineCue(prevStatus, nextStatus)` covers intern line statuses. `ambientFor(state)` gives the hum `{level, pitch, wobble}` from mainframe power; it is silent off the desktop, at blackout and while the audit is open. `ALL_CUES` lists every cue.
+  - `synth.js`: `RECIPES`, one function per cue, built from oscillators, deterministic noise and envelopes. Each is short (<= 1.35 s).
+  - `engine.js`: `createAudio({ Context, settings })`. The AudioContext is created lazily on the first pointerdown/keydown (window capture listeners in main.js).
+    - Graph: voices -> sfx bus (x2.5) -> master (volume/mute) -> compressor -> destination. The hum (50 Hz plus harmonics, low-passed, with an LFO wobble at low power) and a faint 15.7 kHz CRT whine feed an ambient bus into the master.
+    - At most 6 voices (the oldest is cut). The same cue within 40 ms plays once. The hum ducks 50% while the engine note runs.
+    - No Web Audio means silent no-ops. `window.__nightShiftAudio` exposes `log` (last 100 cues), `settings`, `ambient`, `voiceCount` and `unlocked` for the smoke test.
+  - `settings.js`: `night-shift:audio` = `{ muted:false, volume:0.6, engine:true }`, kept apart from the save.
+- **Cues**:
+  - UI: `click` (delegated pointerdown on buttons, icons and start menu items; not Bit Rot op buttons or disabled buttons), `windowOpen` / `windowClose`, `error` (any alert except HEAD OFFICE), `rename`.
+  - Bit Rot: `op:shl|shr|xor` (with a `:remote` variant for the intern), `noChange`, `sectorRecovered`, `sectorFailed`, `keyUnlock`.
+  - Intern line: `msgIn` / `msgOut` / `ghost`. System lines that narrate a cued event stay quiet. Line cues are `dialTone`, `connect` and `lineBlocked`; quiet redials make no dial or busy tone.
+  - Power: `lowPower1/2/3` on the way down past 50/30/15, `brownoutBuzz` (entering brownout, or a surge), `stall` (`stats.stalls` goes up, or a story stall with nobody driving), `blackout`.
+  - Story and endings: `headOffice`, `auditOpen`, `end:clock`, `end:blackout`, and `end:audit:<id>` for the 6 endings.
+- **UI**: the tray speaker (`ui/volume.js`, `#volume` popover) has a vertical slider, Mute and Engine. Escape or clicking outside closes it.
+  - GEARGRIND.EXE's button is now **Engine: ON/OFF**. It is on by default, saved, synced with the tray checkbox, and plugs into the sfx bus (`createEngineAudio(ctx.audio)`).
+  - `ctx.audio` / `ctx.setAudio(patch)` apply and save the settings.
+- **Tests**: `audio-cues.test.js`, `audio-engine.test.js` (settings plus engine on `tests/fake-audio.js`). Smoke covers: the audio unlocks on the first click, cues are logged, the hum runs, no page errors, mute saves and survives a reload then unmutes, Engine: ON, and a context with no AudioContext.
+- **Docs**: README Sound section, the itch page (controls, credits, AI statement, a post-jam update note to paste after rating), and ai-disclosure ("No AI image or audio models. The visuals and the sound are code written with Copilot").
+
 
 ## Intern line on itch.io
 - **Why**: Chrome/Edge Local Network Access blocks a public page from `ws://localhost` until allowed, and in a cross-origin iframe the parent must delegate `local-network-access`. itch's iframe doesn't, so the dial fails silently with no prompt. As a top-level tab, html-classic.itch.zone gets Edge's "access other apps and services on this device" prompt and connects after Allow.
@@ -85,6 +111,6 @@ _Last updated: week 4, scoped npm package name_
 - Windows has no destroy hook; geargrind stops its loop when its body is disconnected.
 
 ## Next (week 4, proposed; ask Simon first)
-1. **Milestone 2, audio**: Web Audio SFX and ambient hum, all generated (no assets) or tiny CC0: key clicks, CRT whine, generator (reuse the Gear Grind synth), #0117 glitch sting on ghost posts, NO CHANGE buzz, a short finale cue per ending. One master volume/mute in the tray, honouring the existing Gear Grind audio toggle; off until the first user gesture. Pure "which sound for which action" mapping tested with node:test.
+1. ~~**Milestone 2, audio**~~: done on `kwacky1-audio-milestone` (draft until rating ends; see above).
 2. **Milestone 3, polish**: SETTINGS.EXE (audio, CRT/scanline toggle, reduced motion, colourblind-safe Bit Rot legend with shapes as well as colours, text size), a title screen before boot, CREDITS.TXT. Settings in localStorage, separate from the save. Playtest the hands/quota balance and Gear Grind numbers with Simon.
 3. ~~**Milestone 4, ship**~~: done (see above).
