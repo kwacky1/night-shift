@@ -4,6 +4,7 @@
 import { actions } from '../core/actions.js';
 import { powerConfig, powerLevel, powerStatus } from '../core/power.js';
 import { generatorWrapUp } from '../core/shift.js';
+import { HILL_GRADE, hillStartHint } from '../core/tips.js';
 import { esc } from './dom.js';
 import { chargeStatus, FLASHES, gradeChanges, lookAhead, overlayStatus, wrapText } from '../logic/gearStatus.js';
 import { advance, chargeBand, createSim, DEFAULT_GEAR_KEYS, forceStall, gradeAt, heightProfile, roadLength, sanitiseGearKeys } from '../logic/gearbox.js';
@@ -86,6 +87,7 @@ export const geargrindView = {
         </div>
         <div class="gg-help">Throttle is stuck open. Hold the clutch and tap up/down to change gear. Stalled? Hold the clutch to restart.</div>
         <div class="gg-parked" hidden role="status"></div>
+        <div class="gg-hill" hidden role="status"><p></p><button type="button" data-ctl="hill-ok" aria-label="Close">&times;</button></div>
         <div class="gg-hint" hidden>
           <div class="card">
             <b>GENERATOR 2: HOW TO CHARGE THE MAINFRAME</b>
@@ -247,6 +249,20 @@ export const geargrindView = {
       root.focus({ preventScroll: true });
     });
 
+    // First stall on a climb this save: a hill-start banner (core/tips.js). It doesn't pause the
+    // sim and goes once the generator is pulling in gear again.
+    const hill = body.querySelector('.gg-hill');
+    const showHill = () => {
+      const { title, text } = hillStartHint(cfg, { clutch: keyName(c.keys.clutch), down: keyName(c.keys.down) });
+      const p = hill.querySelector('p');
+      p.innerHTML = `<b>${esc(title)}</b> ${esc(text)}`;
+      hill.hidden = false;
+    };
+    hill.querySelector('[data-ctl="hill-ok"]').addEventListener('click', () => {
+      hill.hidden = true;
+      root.focus({ preventScroll: true });
+    });
+
     const report = (now, force = false) => {
       const s = c.sim;
       const gen = { running: s.running && !c.paused, stalled: s.stalled, gear: s.gear, rpm: s.running && !c.paused ? Math.round(s.rpm / 50) * 50 : 0 };
@@ -294,6 +310,8 @@ export const geargrindView = {
           } else if (ev.type === 'stall') flash(FLASHES.stall(ev.why), 2000);
           else if (ev.type === 'start') flash(FLASHES.start);
         }
+        if (r.events.some((ev) => ev.type === 'stall') && r.sim.grade >= HILL_GRADE && ctx.tips?.tryTip('hill-start')) showHill();
+        if (!hill.hidden && c.sim.running && !clutch && c.sim.gear > 0 && c.sim.v * 3.6 > 5) hill.hidden = true;
       } else c.pending = { up: false, down: false };
       if (now - c.lastReport >= REPORT_MS) report(now);
       const clutchAttr = clutch ? 'in' : 'out';

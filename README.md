@@ -87,6 +87,12 @@ Low power bites:
 
 So you're always splitting your attention: a puzzle needs solving, the intern needs your eyes, and the needle keeps dropping. The intern can see the power in `whoami`, and it will nag.
 
+**Power first, puzzles second.** New players get three one-off hints, each shown once per save (they're kept in the save's `tips` slice and carried into later shifts, so they never come back; Shut Down (wipe save) starts afresh):
+
+- At 22:05 on your first shift, before the first big climb, the intern reminds you that power comes first. The scripted intern says it in chat. With a real AI intern on the line, a SYSTEM line from Facilities asks #0118 to pass it on (it wakes `read_messages`), and you see it too.
+- The first time the mainframe drops under 50%, a **POWER FIRST: open GEARGR~1.EXE** toast pops up above the tray. Click it to open Gear Grind.
+- The first time the generator stalls on a climb, Gear Grind shows a short hill-start banner (hold the clutch until it fires, drop to 1st, let the revs climb past 2200, ease off). It goes once you're pulling in gear again.
+
 ### The story
 
 Things happen during the night: messages from Facilities, files that weren't there an hour ago, a generator that has opinions about 03:40, and a colleague called #0117 who payroll says doesn't work here any more. There are more sectors to recover after PAYROLL.DAT and BADGE.DB, and the intern's clearance keeps going up. No spoilers here: read the logs.
@@ -254,12 +260,13 @@ game/
       story.js        the story beat engine
       shift.js        end of shift and the summary
       blame.js        the 06:00 audit: citations, scoring, the verdict, the endings tally
+      tips.js         one-off "power first" hints: when each is due, the copy, once per save
       save.js         save migration (never a dead save)
     logic/            pure 16-bit ops, the puzzle engine (BFS solver, validation), hex in words,
                       gearbox.js (the Gear Grind sim: step(sim, input, dt))
     intern/           the scripted fallback intern
     ui/               DOM rendering: boot, desktop, windows, explorer, viewer, bitrot, intern,
-                      geargrind (canvas + Web Audio), taskbar, shiftend, blame
+                      geargrind (canvas + Web Audio), taskbar, toast (POWER FIRST), shiftend, blame
     bridge/api.js     window.NIGHT_SHIFT + the ws:// intern bridge (allowlist, reconnect, dial cap)
     bridge/line.js    framed detection, DIAL FAILED / LINE BLOCKED wording, OPEN IN ITS OWN TAB url
     main.js           wires store to UI; timers and saving live here, not in the reducer

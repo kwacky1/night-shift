@@ -4,6 +4,7 @@ import { STATE_VERSION, createInitialState } from './initialState.js';
 import { createPower } from './power.js';
 import { endShift } from './shift.js';
 import { shiftMinutes } from './story.js';
+import { sanitiseTips } from './tips.js';
 
 const PLAYABLE = ['desktop', 'over'];
 
@@ -80,7 +81,7 @@ export const migrateSave = (saved, data) => {
     // Power tuning lives in data, so a saved shift picks up the current balance.
     if (data?.night?.power) s = { ...s, power: { ...s.power, config: createPower(data.night.power).config } };
     const { _over, ...state } = s;
-    s = state;
+    s = { ...state, tips: sanitiseTips(state.tips) };
     if (s.phase === 'desktop' && !s.blame?.open && (_over || s.clock.elapsed >= s.clock.length)) s = endShift(s, 'clock');
     else if (s.phase === 'desktop' && s.power.level <= 0) s = endShift(s, 'blackout');
     if (s.phase === 'over' && !s.shiftEnd) s = endShift({ ...s, phase: 'desktop' }, 'clock');

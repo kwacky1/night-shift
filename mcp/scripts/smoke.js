@@ -80,6 +80,13 @@ const run = async () => {
   await page.waitForSelector('.tray .intern[data-status="online"]', { timeout: 10000 });
   ok('game dialled the intern line (tray shows ONLINE)');
 
+  // 22:05 on the first shift with an AI on the line: a SYSTEM line for #0118 to pass on, not the scripted intern.
+  await page.evaluate(() => window.NIGHT_SHIFT.dispatch(window.NIGHT_SHIFT.actions.tick(5 - window.NIGHT_SHIFT.getState().clock.elapsed)));
+  await page.waitForFunction(() => window.NIGHT_SHIFT.getState().tips.seen.includes('power-first'));
+  const relay = await tool('read_messages');
+  const relayState = await page.evaluate(() => window.NIGHT_SHIFT.getState().intern.messages.filter((m) => /power first, puzzles second/i.test(m.text)).map((m) => m.from));
+  expect(/SYSTEM: Facilities to #0118: .*power first, puzzles second/.test(relay) && relayState.join() === 'system', 'power first: an AI intern gets one SYSTEM line to relay in read_messages', relay);
+
   expect(/"clearance": "PROBATION"/.test(await tool('whoami')), 'whoami: PROBATION clearance');
   const files = await tool('list_files');
   expect(/NS-02\.LOG {2}\[hidden, needs OPERATOR\]/.test(files), 'list_files shows hidden SYSTEM files', files);
@@ -349,6 +356,43 @@ const run = async () => {
     dispatch(actions.hydrate({ ...s, intern: { ...s.intern, level: 2 } }));
     dispatch(actions.openFile('intern'));
   });
+
+  // Shift 1, 22:05: the scripted intern says power comes first, once.
+  await solo.evaluate(() => window.NIGHT_SHIFT.dispatch(window.NIGHT_SHIFT.actions.tick(5)));
+  await solo.waitForFunction(() => [...document.querySelectorAll('.intern-app .msg.intern')].some((m) => m.textContent.includes('Power first, puzzles second')));
+  await solo.evaluate(() => window.NIGHT_SHIFT.dispatch(window.NIGHT_SHIFT.actions.tick(1)));
+  await solo.waitForTimeout(300);
+  const powerFirst = await solo.$$eval('.intern-app .msg.intern', (els) => els.filter((m) => m.textContent.includes('Power first, puzzles second')).length);
+  expect(powerFirst === 1, 'power first: the scripted intern says it once at 22:05 in shift 1', String(powerFirst));
+
+  // Under 50% for the first time: a one-off tray toast that opens GEARGRIND.EXE.
+  const setPower = (level) =>
+    solo.evaluate((lvl) => {
+      const { dispatch, actions, getState } = window.NIGHT_SHIFT;
+      const s = getState();
+      dispatch(actions.hydrate({ ...s, power: { ...s.power, level: lvl } }));
+    }, level);
+  await setPower(49);
+  await solo.waitForSelector('.tip-toast:not([hidden])');
+  expect(/POWER FIRST: open GEARGR~1\.EXE/.test(await solo.textContent('.tip-toast')), 'power under 50%: the POWER FIRST toast appears');
+  await solo.screenshot({ path: `${SHOTS}/smoke-power-toast.png` });
+  await solo.click('.tip-toast .open');
+  await solo.waitForSelector('.geargrind canvas');
+  const toastClick = await solo.evaluate(() => {
+    const s = window.NIGHT_SHIFT.getState();
+    return { focused: s.windows.find((w) => w.id === s.focusedWindowId)?.kind, hidden: document.querySelector('.tip-toast').hidden };
+  });
+  expect(toastClick.focused === 'geargrind' && toastClick.hidden, 'clicking the toast opens Gear Grind and the toast goes', JSON.stringify(toastClick));
+  await solo.evaluate(() => {
+    const { dispatch, actions, getState } = window.NIGHT_SHIFT;
+    dispatch(actions.closeWindow(getState().windows.find((w) => w.kind === 'geargrind').id));
+    dispatch(actions.openFile('intern'));
+  });
+  await setPower(90);
+  await setPower(45);
+  await solo.waitForTimeout(300);
+  expect(await solo.$eval('.tip-toast', (el) => el.hidden), 'a second dip under 50% does not bring the toast back');
+  await setPower(90);
   const scripted = async (text, pattern) => {
     const before = await solo.$$eval('.intern-app .msg.intern', (els) => els.length);
     await solo.fill('.intern-app .compose input', text);
@@ -402,6 +446,13 @@ const run = async () => {
   await solo.evaluate(() => window.NIGHT_SHIFT.dispatch(window.NIGHT_SHIFT.actions.clockIn()));
   await solo.waitForFunction(() => window.NIGHT_SHIFT.getState().phase === 'desktop');
   ok('and the new shift is playable');
+  await solo.evaluate(() => window.NIGHT_SHIFT.dispatch(window.NIGHT_SHIFT.actions.tick(6)));
+  await solo.waitForTimeout(400);
+  const shift2 = await solo.evaluate(() => {
+    const s = window.NIGHT_SHIFT.getState();
+    return { seen: s.tips.seen, lines: s.intern.messages.filter((m) => /power first, puzzles second/i.test(m.text)).length };
+  });
+  expect(shift2.lines === 0 && shift2.seen.includes('power-first') && shift2.seen.includes('power-low'), 'shift 2: the power-first tips stay seen and do not fire again', JSON.stringify(shift2));
 
   // A game from another build: the driver refuses it, out loud, on both ends.
   const old = await (await browser.newContext({ viewport: { width: 1024, height: 768 } })).newPage();

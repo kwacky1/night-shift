@@ -333,6 +333,17 @@ test('audit: audit_status shows suspects and read files, never the verdict rules
   assert.ok(!JSON.stringify(link.state.blame).match(/points|endings|scripted/), 'the schema strips the verdict config');
 });
 
+test('power first: the relay line wakes read_messages once, so #0118 can pass it on', async () => {
+  const store = newStore();
+  store.dispatch(actions.tick(5));
+  await connectGame(store);
+  await call('read_messages');
+  store.dispatch(actions.showTip('power-first', { relay: true }));
+  await waitFor(() => link.state?.intern.messages.some((m) => m.text.startsWith('Facilities to #0118')));
+  assert.match((await call('read_messages')).text, /SYSTEM: Facilities to #0118: .*power first, puzzles second/);
+  assert.match((await call('read_messages')).text, /No new messages/);
+});
+
 test('audit: opening it pings #0118 in read_messages and on every tool result until it files', async () => {
   const store = auditStore();
   await connectGame(store);
